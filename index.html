@@ -1,0 +1,1606 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Express Gás & Água - Desafio Frenético</title>
+    <!-- Carregando Tone.js para efeitos sonoros sintéticos sem URLs externas -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body {
+            margin: 0;
+            background: #020408;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            position: relative;
+            touch-action: none;
+        }
+
+        /* Camada de fundo sutil com grade */
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            background-color: #030712 !important;
+            background-image:
+                radial-gradient(circle at 22% 28%, rgba(2, 132, 199, 0.24) 0%, transparent 55%),
+                radial-gradient(circle at 78% 72%, rgba(202, 138, 4, 0.16) 0%, transparent 55%),
+                linear-gradient(rgba(56, 189, 248, 0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56, 189, 248, 0.06) 1px, transparent 1px) !important;
+            background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px !important;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* Efeito de tremor na tela em colisões fortes ou erros */
+        .screen-shake {
+            animation: shake 0.25s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-3px, 0, 0); }
+            20%, 80% { transform: translate3d(4px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-5px, 0, 0); }
+            40%, 60% { transform: translate3d(5px, 0, 0); }
+        }
+
+        /* HUD Superior */
+        .hud-container {
+            position: fixed;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10;
+            width: 96%;
+            max-width: 720px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            pointer-events: none;
+        }
+
+        .hud-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            padding: 8px 14px;
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+            pointer-events: auto;
+        }
+
+        .hud-stat {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            line-height: 1.1;
+        }
+        .hud-label {
+            font-size: 0.62rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #94a3b8;
+            font-weight: 700;
+        }
+        .hud-value {
+            font-size: 1.05rem;
+            font-weight: 900;
+            color: #f8fafc;
+        }
+        .hud-value.blue { color: #38bdf8; }
+        .hud-value.yellow { color: #facc15; }
+        .hud-value.red { color: #f87171; animation: pulseRed 0.6s infinite alternate; }
+        @keyframes pulseRed { from { opacity: 1; transform: scale(1); } to { opacity: 0.7; transform: scale(1.1); } }
+
+        .progress-track {
+            width: 100%;
+            height: 6px;
+            background: rgba(30, 41, 59, 0.9);
+            border-radius: 999px;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #38bdf8, #facc15);
+            transition: width 0.25s ease-out;
+        }
+
+        .hud-objective-pill {
+            align-self: center;
+            background: rgba(2, 132, 199, 0.2);
+            border: 1px solid rgba(56, 189, 248, 0.4);
+            color: #e0f2fe;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 3px 12px;
+            border-radius: 999px;
+            text-align: center;
+        }
+
+        /* Zonas de Entrega Inferiores */
+        .drop-zones-container {
+            position: fixed;
+            bottom: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 3;
+            display: flex;
+            gap: 14px;
+            width: 96%;
+            max-width: 720px;
+            justify-content: center;
+            transition: transform 0.1s linear;
+        }
+
+        .drop-zone {
+            flex: 1;
+            height: 82px;
+            border-radius: 18px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            letter-spacing: 0.04em;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+            position: relative;
+            overflow: hidden;
+        }
+        .drop-zone span.sub {
+            font-size: 0.62rem;
+            font-weight: 700;
+            opacity: 0.85;
+            margin-top: 2px;
+        }
+        .drop-zone.water-zone {
+            background: rgba(2, 132, 199, 0.18);
+            border: 2px dashed rgba(56, 189, 248, 0.75);
+            color: #7dd3fc;
+            box-shadow: inset 0 0 20px rgba(56, 189, 248, 0.15);
+        }
+        .drop-zone.water-zone.active-drag {
+            background: rgba(2, 132, 199, 0.4);
+            transform: scale(1.04);
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.6);
+        }
+        .drop-zone.gas-zone {
+            background: rgba(234, 179, 8, 0.15);
+            border: 2px dashed rgba(250, 204, 21, 0.75);
+            color: #fde047;
+            box-shadow: inset 0 0 20px rgba(250, 204, 21, 0.12);
+        }
+        .drop-zone.gas-zone.active-drag {
+            background: rgba(234, 179, 8, 0.35);
+            transform: scale(1.04);
+            box-shadow: 0 0 25px rgba(250, 204, 21, 0.55);
+        }
+
+        /* Camada dos Itens Interativos */
+        .game-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 4;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .item-entity {
+            position: absolute;
+            width: var(--jw, 86px);
+            height: var(--jh, 118px);
+            left: 0;
+            top: 0;
+            pointer-events: auto;
+            touch-action: none;
+            cursor: grab;
+            will-change: transform;
+            filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
+            transition: opacity 0.2s;
+        }
+        .item-entity:active { cursor: grabbing; z-index: 50; }
+        .item-entity.type-hazard {
+            filter: drop-shadow(0 0 14px rgba(239, 68, 68, 0.85));
+            animation: hazardPulse 0.8s infinite alternate;
+        }
+        @keyframes hazardPulse {
+            from { filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.6)); }
+            to { filter: drop-shadow(0 0 22px rgba(239, 68, 68, 1)); }
+        }
+
+        /* Partículas e Textos Flutuantes */
+        .floating-text {
+            position: fixed;
+            z-index: 20;
+            font-weight: 900;
+            font-size: 1.1rem;
+            pointer-events: none;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+            animation: floatUp 0.85s ease-out forwards;
+        }
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(0.8); }
+            20% { transform: translate(-50%, -18px) scale(1.2); }
+            100% { opacity: 0; transform: translate(-50%, -65px) scale(1); }
+        }
+
+        .particle {
+            position: fixed;
+            z-index: 15;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            pointer-events: none;
+            animation: explode 0.55s ease-out forwards;
+        }
+        @keyframes explode {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        /* Modais / Overlays */
+        .overlay-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: rgba(7, 13, 29, 0.86);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow: hidden;
+        }
+        .overlay-modal.hidden { display: none; }
+
+        /* Canvas Procedural na Tela Inicial */
+        #menuCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .modal-card {
+            z-index: 1;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            padding: 16px;
+            max-width: 480px;
+            width: 100%;
+            text-align: center;
+            position: relative;
+            animation: cardFloat 3s ease-in-out infinite;
+        }
+        /* Quando for tela de pausa/fase concluída, usa o card sólido */
+        .modal-card.solid-panel {
+            background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(30, 41, 59, 0.94));
+            border: 2px solid rgba(56, 189, 248, 0.5);
+            border-radius: 26px;
+            padding: 28px 22px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 30px rgba(56, 189, 248, 0.25);
+            animation: none;
+        }
+        @keyframes cardFloat {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .modal-card h1 {
+            margin: 0 0 10px 0;
+            font-size: clamp(2.1rem, 8vw, 3rem);
+            font-weight: 900;
+            line-height: 0.95;
+            text-transform: uppercase;
+            font-style: italic;
+            letter-spacing: -0.03em;
+            background: linear-gradient(180deg, #ffffff 0%, #38bdf8 48%, #facc15 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 6px 0 rgba(15, 23, 42, 0.95)) drop-shadow(0 0 22px rgba(56, 189, 248, 0.55));
+        }
+        .modal-card.solid-panel h1 {
+            font-size: 1.6rem;
+            font-style: normal;
+            filter: none;
+        }
+        .modal-badge {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 900;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            padding: 5px 14px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #ef4444, #f59e0b);
+            color: #fff;
+            border: 2px solid #fef08a;
+            box-shadow: 0 4px 16px rgba(239, 68, 68, 0.55);
+            margin-bottom: 12px;
+        }
+        .hero-art {
+            width: 210px;
+            height: 140px;
+            margin: 0 auto 2px auto;
+            display: block;
+            filter: drop-shadow(0 14px 24px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 20px rgba(250, 204, 21, 0.35));
+            animation: heroPulse 2.4s ease-in-out infinite;
+        }
+        @keyframes heroPulse {
+            0%, 100% { transform: scale(1) rotate(-1deg); }
+            50% { transform: scale(1.07) rotate(1.5deg); }
+        }
+        .modal-card p {
+            color: #e2e8f0;
+            font-size: 0.92rem;
+            font-weight: 600;
+            line-height: 1.4;
+            margin: 0 auto 18px auto;
+            max-width: 360px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+        }
+        .legend-row {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 22px;
+            font-size: 0.74rem;
+            font-weight: 800;
+        }
+        .legend-badge {
+            padding: 6px 12px;
+            border-radius: 12px;
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(6px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+        }
+        .legend-badge.w { color: #7dd3fc; border: 1.5px solid #38bdf8; }
+        .legend-badge.g { color: #fde047; border: 1.5px solid #facc15; }
+        .legend-badge.h { color: #fca5a5; border: 1.5px solid #ef4444; }
+
+        .btn-primary {
+            background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
+            color: #0f172a;
+            border: 3px solid #fef9c3;
+            padding: 16px 28px;
+            border-radius: 18px;
+            font-weight: 900;
+            font-size: 1.2rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            cursor: pointer;
+            width: 100%;
+            max-width: 300px;
+            box-shadow: 0 8px 0 #b45309, 0 14px 30px rgba(245, 158, 11, 0.55);
+            transition: transform 0.08s, box-shadow 0.08s, filter 0.15s;
+        }
+        .btn-primary:hover { filter: brightness(1.08); }
+        .btn-primary:active {
+            transform: translateY(6px);
+            box-shadow: 0 2px 0 #b45309, 0 6px 14px rgba(245, 158, 11, 0.45);
+        }
+        .modal-badge {
+            display: inline-block;
+            font-size: 0.65rem;
+            font-weight: 900;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            padding: 4px 12px;
+            border-radius: 999px;
+            background: rgba(250, 204, 21, 0.16);
+            border: 1px solid rgba(250, 204, 21, 0.55);
+            color: #fde047;
+            margin-bottom: 10px;
+        }
+        .hero-art {
+            width: 132px;
+            height: 92px;
+            margin: 0 auto 6px auto;
+            display: block;
+            filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.55));
+            animation: heroPulse 2.8s ease-in-out infinite;
+        }
+        @keyframes heroPulse {
+            0%, 100% { transform: scale(1) rotate(0deg); }
+            50% { transform: scale(1.06) rotate(1.5deg); }
+        }
+        .modal-card p {
+            color: #cbd5e1;
+            font-size: 0.88rem;
+            line-height: 1.45;
+            margin: 0 0 18px 0;
+        }
+        .legend-row {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 18px;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
+        .legend-badge {
+            padding: 5px 10px;
+            border-radius: 10px;
+            background: rgba(255,255,255,0.06);
+        }
+        .legend-badge.w { color: #7dd3fc; border: 1px solid rgba(56,189,248,0.4); }
+        .legend-badge.g { color: #fde047; border: 1px solid rgba(250,204,21,0.4); }
+        .legend-badge.h { color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #38bdf8, #0284c7, #eab308);
+            background-size: 200% 200%;
+            color: #0f172a;
+            border: none;
+            padding: 14px 24px;
+            border-radius: 999px;
+            font-weight: 900;
+            font-size: 1rem;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            width: 100%;
+            box-shadow: 0 8px 25px rgba(2, 132, 199, 0.5), 0 0 18px rgba(250, 204, 21, 0.25);
+            transition: transform 0.12s, filter 0.15s;
+            animation: btnGlow 3s ease infinite;
+        }
+        @keyframes btnGlow {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        .btn-primary:hover { filter: brightness(1.1); }
+        .btn-primary:active { transform: scale(0.96); }
+
+        .btn-small-icon {
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.15);
+            color: #f8fafc;
+            border-radius: 10px;
+            padding: 6px 10px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .btn-small-icon:active { transform: scale(0.95); }
+    </style>
+</head>
+<body>
+    <div class="bg-grid"></div>
+
+    <!-- HUD Principal -->
+    <div class="hud-container">
+        <div class="hud-bar">
+            <div class="hud-stat">
+                <span class="hud-label">Fase</span>
+                <span class="hud-value yellow" id="hudLevel">1/25</span>
+            </div>
+            <div class="hud-stat">
+                <span class="hud-label">Meta</span>
+                <span class="hud-value blue" id="hudGoal">0/4</span>
+            </div>
+            <div class="hud-stat">
+                <span class="hud-label">Combo</span>
+                <span class="hud-value" id="hudCombo">x1</span>
+            </div>
+            <div class="hud-stat">
+                <span class="hud-label">Pontos</span>
+                <span class="hud-value" id="hudScore">0</span>
+            </div>
+            <div class="hud-stat">
+                <span class="hud-label">Tempo</span>
+                <span class="hud-value" id="hudTimer">30s</span>
+            </div>
+            <div style="display:flex; gap:6px;">
+                <button class="btn-small-icon" id="btnPause" title="Pausar/Retomar Jogo">⏸️</button>
+                <button class="btn-small-icon" id="btnRestart" title="Reiniciar Fase">🔄</button>
+                <button class="btn-small-icon" id="btnMute" title="Ligar/Desligar Som">🔊</button>
+            </div>
+        </div>
+        <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="hud-objective-pill" id="hudObjective">Separe Água (Azul) e Gás (Amarelo)!</div>
+    </div>
+
+    <!-- Camada onde os galões e botijões flutuam -->
+    <div class="game-layer" id="gameLayer"></div>
+
+    <!-- Zonas de Entrega -->
+    <div class="drop-zones-container" id="dropZonesContainer">
+        <div class="drop-zone water-zone" id="zoneWater">
+            <span>💧 ZONA ÁGUA</span>
+            <span class="sub">Galões Azuis 20L</span>
+        </div>
+        <div class="drop-zone gas-zone" id="zoneGas">
+            <span>🔥 ZONA GÁS</span>
+            <span class="sub">Botijões Amarelos</span>
+        </div>
+    </div>
+
+    <!-- Tela Inicial / Transição de Fases / Fim de Jogo -->
+    <div class="overlay-modal" id="modalOverlay">
+        <canvas id="menuCanvas"></canvas>
+        <div class="modal-card">
+            <div class="modal-badge" id="modalBadge">🔥 25 Fases Frenéticas</div>
+            <svg class="hero-art" id="heroArt" viewBox="0 0 160 110" aria-hidden="true">
+                <defs>
+                    <linearGradient id="hWater" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#1d4ed8"/>
+                        <stop offset="45%" stop-color="#38bdf8"/>
+                        <stop offset="100%" stop-color="#0284c7"/>
+                    </linearGradient>
+                    <linearGradient id="hGas" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#b45309"/>
+                        <stop offset="45%" stop-color="#fde047"/>
+                        <stop offset="100%" stop-color="#eab308"/>
+                    </linearGradient>
+                </defs>
+                <!-- Galão Azul (Esquerda) -->
+                <g transform="translate(22, 12) rotate(-12 30 45)">
+                    <rect x="20" y="2" width="18" height="8" rx="3" fill="#60a5fa" stroke="#bae6fd" stroke-width="1.5"/>
+                    <path d="M16 14 C8 20, 4 30, 4 42 L4 80 C4 87, 10 90, 29 90 C48 90, 54 87, 54 80 L54 42 C54 30, 50 20, 42 14 Z" fill="url(#hWater)" stroke="#7dd3fc" stroke-width="2"/>
+                    <text x="29" y="56" text-anchor="middle" fill="#fff" font-size="11" font-weight="900">20L</text>
+                    <text x="29" y="67" text-anchor="middle" fill="#bae6fd" font-size="6.5" font-weight="800">ÁGUA</text>
+                </g>
+                <!-- Botijão Amarelo (Direita) -->
+                <g transform="translate(80, 14) rotate(12 30 45)">
+                    <path d="M16 20 L16 8 Q16 4 22 4 L38 4 Q44 4 44 8 L44 20" fill="none" stroke="#ca8a04" stroke-width="6"/>
+                    <path d="M12 22 C4 28, 3 40, 3 54 L3 78 C3 86, 10 90, 30 90 C50 90, 57 86, 57 78 L57 54 C57 40, 56 28, 48 22 Z" fill="url(#hGas)" stroke="#fef08a" stroke-width="2"/>
+                    <text x="30" y="60" text-anchor="middle" fill="#0f172a" font-size="12" font-weight="900">P13</text>
+                    <text x="30" y="71" text-anchor="middle" fill="#451a03" font-size="6.5" font-weight="900">GÁS</text>
+                </g>
+                <!-- Raio central de velocidade -->
+                <path d="M84 18 L70 52 L82 52 L74 86 L94 46 L81 46 Z" fill="#facc15" stroke="#ffffff" stroke-width="1.5"/>
+            </svg>
+            <h1 id="modalTitle">Express Gás & Água</h1>
+            <p id="modalDesc">Arraste e arremesse os itens o mais rápido que puder para o lado certo antes que o tempo acabe!</p>
+            <div class="legend-row" id="modalLegend">
+                <div class="legend-badge w">💧 Azul → Esq.</div>
+                <div class="legend-badge g">🔥 Amarelo → Dir.</div>
+                <div class="legend-badge h">⚠️ Vermelho → NÃO!</div>
+            </div>
+            <button class="btn-primary" id="modalBtn">COMEÇAR JOGO</button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            /* =========================================================
+               ARTE PROCEDURAL DA TELA INICIAL (Canvas Animado)
+            ========================================================= */
+            const menuCanvas = document.getElementById('menuCanvas');
+            const mCtx = menuCanvas ? menuCanvas.getContext('2d') : null;
+            let menuOrbs = [];
+
+            function resizeMenuCanvas() {
+                if (!menuCanvas) return;
+                menuCanvas.width = window.innerWidth;
+                menuCanvas.height = window.innerHeight;
+            }
+            window.addEventListener('resize', resizeMenuCanvas);
+            resizeMenuCanvas();
+
+            if (mCtx) {
+                const count = Math.min(48, Math.max(24, Math.floor(window.innerWidth / 24)));
+                for (let i = 0; i < count; i++) {
+                    const isWater = i % 2 === 0;
+                    menuOrbs.push({
+                        x: Math.random() * window.innerWidth,
+                        y: Math.random() * window.innerHeight,
+                        r: 4 + Math.random() * 14,
+                        vx: (Math.random() - 0.5) * 0.6,
+                        vy: isWater ? -(0.35 + Math.random() * 0.9) : -(0.5 + Math.random() * 1.1),
+                        color: isWater ? 'rgba(56, 189, 248,' : 'rgba(250, 204, 21,',
+                        alpha: 0.14 + Math.random() * 0.35,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            function drawMenuProcedural(now) {
+                if (!mCtx || modalOverlay.classList.contains('hidden')) return;
+                const w = menuCanvas.width;
+                const h = menuCanvas.height;
+                const cx = w * 0.5;
+                const cy = h * 0.44;
+                const t = now * 0.001;
+
+                // Fundo radial energético dividido (Água Azul x Gás Amarelo)
+                const bg = mCtx.createRadialGradient(cx, cy, 20, cx, cy, Math.max(w, h) * 0.78);
+                bg.addColorStop(0, '#1e3a8a');
+                bg.addColorStop(0.45, '#0f172a');
+                bg.addColorStop(1, '#020617');
+                mCtx.fillStyle = bg;
+                mCtx.fillRect(0, 0, w, h);
+
+                // Raios giratórios estilo tela inicial de jogo arcade
+                mCtx.save();
+                mCtx.translate(cx, cy);
+                mCtx.rotate(t * 0.18);
+                const rays = 14;
+                const maxR = Math.max(w, h);
+                for (let i = 0; i < rays; i++) {
+                    const a0 = (i / rays) * Math.PI * 2;
+                    const a1 = a0 + (Math.PI / rays) * 0.75;
+                    mCtx.beginPath();
+                    mCtx.moveTo(0, 0);
+                    mCtx.arc(0, 0, maxR, a0, a1);
+                    mCtx.closePath();
+                    mCtx.fillStyle = i % 2 === 0
+                        ? 'rgba(56, 189, 248, 0.08)'
+                        : 'rgba(250, 204, 21, 0.07)';
+                    mCtx.fill();
+                }
+                mCtx.restore();
+
+                // Partículas de energia com brilho
+                for (const o of menuOrbs) {
+                    o.x += o.vx * 1.4 + Math.sin(t * 2 + o.phase) * 0.6;
+                    o.y += o.vy * 1.6;
+                    if (o.y < -o.r * 2) {
+                        o.y = h + o.r * 2;
+                        o.x = Math.random() * w;
+                    }
+                    if (o.x < -o.r) o.x = w + o.r;
+                    if (o.x > w + o.r) o.x = -o.r;
+
+                    mCtx.beginPath();
+                    mCtx.arc(o.x, o.y, o.r * 0.7, 0, Math.PI * 2);
+                    mCtx.fillStyle = `${o.color}${Math.min(0.85, o.alpha + 0.25)})`;
+                    mCtx.fill();
+                }
+            }
+
+            /* =========================================================
+               SISTEMA DE ÁUDIO (Tone.js) - Efeitos sintéticos sem URLs
+            ========================================================= */
+            let audioEnabled = true;
+            let synth, membrane;
+            function initAudio() {
+                if (synth) return;
+                try {
+                    Tone.start();
+                    synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                    synth.volume.value = -10;
+                    membrane = new Tone.MembraneSynth().toDestination();
+                    membrane.volume.value = -14;
+                } catch (e) { console.warn('Áudio indisponível'); }
+            }
+
+            function playSfx(type, combo = 1) {
+                if (!audioEnabled || !synth) return;
+                try {
+                    const now = Tone.now();
+                    if (type === 'score') {
+                        const notes = ['C5', 'D5', 'E5', 'G5', 'A5', 'C6'];
+                        const note = notes[Math.min(notes.length - 1, combo - 1)];
+                        synth.triggerAttackRelease(note, '16n', now);
+                    } else if (type === 'error') {
+                        synth.triggerAttackRelease(['C3', 'Db3'], '8n', now);
+                    } else if (type === 'bounce') {
+                        membrane.triggerAttackRelease('C2', '32n', now);
+                    } else if (type === 'levelup') {
+                        synth.triggerAttackRelease('E5', '16n', now);
+                        synth.triggerAttackRelease('G5', '16n', now + 0.1);
+                        synth.triggerAttackRelease('C6', '8n', now + 0.2);
+                    }
+                } catch (e) {}
+            }
+
+            /* =========================================================
+               CONFIGURAÇÃO DAS 10 FASES FRENÉTICAS
+            ========================================================= */
+            const LEVELS = [
+                {
+                    id: 1,
+                    title: 'Fase 1: Aquecimento',
+                    desc: 'Entregue 4 Galões de Água na Zona Azul (esquerda).',
+                    target: 4,
+                    time: 28,
+                    waterCount: 4,
+                    gasCount: 0,
+                    hazardCount: 0,
+                    speedMult: 1.0,
+                    movingZones: false,
+                    objectiveText: 'Arraste os Galões Azuis para a esquerda!'
+                },
+                {
+                    id: 2,
+                    title: 'Fase 2: Dupla Entrega',
+                    desc: 'Agora chegaram os Botijões de Gás! Separe Água e Gás rapidamente.',
+                    target: 6,
+                    time: 32,
+                    waterCount: 3,
+                    gasCount: 3,
+                    hazardCount: 0,
+                    speedMult: 1.2,
+                    movingZones: false,
+                    objectiveText: 'Azul → Água | Amarelo → Gás'
+                },
+                {
+                    id: 3,
+                    title: 'Fase 3: Alerta de Vazamento!',
+                    desc: 'Cuidado com os Botijões VERMELHOS com vazamento! NÃO os entregue.',
+                    target: 7,
+                    time: 32,
+                    waterCount: 4,
+                    gasCount: 3,
+                    hazardCount: 2,
+                    speedMult: 1.35,
+                    movingZones: false,
+                    objectiveText: 'Evite os Vermelhos! Entregue só Azuis e Amarelos.'
+                },
+                {
+                    id: 4,
+                    title: 'Fase 4: Pressão Máxima',
+                    desc: 'Tudo mais rápido! Faça combos para multiplicar sua pontuação.',
+                    target: 9,
+                    time: 34,
+                    waterCount: 5,
+                    gasCount: 4,
+                    hazardCount: 3,
+                    speedMult: 1.65,
+                    movingZones: false,
+                    objectiveText: 'Velocidade alta! Cuidado com os 3 vazamentos!'
+                },
+                {
+                    id: 5,
+                    title: 'Fase 5: Esteira Maluca',
+                    desc: 'As zonas de entrega agora estão se mexendo! Mire bem antes de arremessar.',
+                    target: 10,
+                    time: 38,
+                    waterCount: 5,
+                    gasCount: 5,
+                    hazardCount: 3,
+                    speedMult: 1.5,
+                    movingZones: true,
+                    objectiveText: 'Zonas em movimento! Arremesse com precisão!'
+                },
+                {
+                    id: 6,
+                    title: 'Fase 6: Caos Total',
+                    desc: '12 entregas, velocidade máxima e zonas em movimento.',
+                    target: 12,
+                    time: 40,
+                    waterCount: 6,
+                    gasCount: 6,
+                    hazardCount: 4,
+                    speedMult: 1.85,
+                    movingZones: true,
+                    zoneSpeed: 2.4,
+                    objectiveText: 'Velocidade alta e zonas em movimento!'
+                },
+                {
+                    id: 7,
+                    title: 'Fase 7: Tempestade de Botijões',
+                    desc: 'Mais itens na tela e 5 botijões com vazamento atrapalhando tudo!',
+                    target: 14,
+                    time: 42,
+                    waterCount: 7,
+                    gasCount: 7,
+                    hazardCount: 5,
+                    speedMult: 2.1,
+                    movingZones: true,
+                    zoneSpeed: 2.8,
+                    objectiveText: '14 entregas! Cuidado com os 5 vazamentos!'
+                },
+                {
+                    id: 8,
+                    title: 'Fase 8: Zona Turbinada',
+                    desc: 'As zonas estão ainda mais rápidas e os galões quicam com força total.',
+                    target: 16,
+                    time: 44,
+                    waterCount: 8,
+                    gasCount: 8,
+                    hazardCount: 6,
+                    speedMult: 2.35,
+                    movingZones: true,
+                    zoneSpeed: 3.4,
+                    objectiveText: 'Zonas rápidas! Mire com precisão!'
+                },
+                {
+                    id: 9,
+                    title: 'Fase 9: Alerta Vermelho',
+                    desc: 'Quase impossível! 18 entregas com muitos vazamentos em alta velocidade.',
+                    target: 18,
+                    time: 46,
+                    waterCount: 9,
+                    gasCount: 9,
+                    hazardCount: 7,
+                    speedMult: 2.6,
+                    movingZones: true,
+                    zoneSpeed: 3.9,
+                    objectiveText: '7 vazamentos na tela! Reflexo máximo!'
+                },
+                {
+                    id: 10,
+                    title: 'Fase 10: Inferno GLP',
+                    desc: 'O desafio supremo! 20 entregas, velocidade extrema e caos absoluto.',
+                    target: 20,
+                    time: 50,
+                    waterCount: 10,
+                    gasCount: 10,
+                    hazardCount: 8,
+                    speedMult: 2.9,
+                    movingZones: true,
+                    zoneSpeed: 4.5,
+                    objectiveText: 'Fase 10: Sobreviva ao Inferno GLP!'
+                },
+                {
+                    id: 11,
+                    title: 'Fase 11: Pós-Inferno',
+                    desc: 'Achou que acabou? Agora a física está mais agressiva!',
+                    target: 22,
+                    time: 50,
+                    waterCount: 11,
+                    gasCount: 11,
+                    hazardCount: 9,
+                    speedMult: 3.1,
+                    movingZones: true,
+                    zoneSpeed: 4.8,
+                    objectiveText: '22 entregas! Não pisque!'
+                },
+                {
+                    id: 12,
+                    title: 'Fase 12: Avalanche Azul',
+                    desc: 'Muitos galões de água misturados com botijões em alta pressão.',
+                    target: 24,
+                    time: 52,
+                    waterCount: 14,
+                    gasCount: 10,
+                    hazardCount: 9,
+                    speedMult: 3.25,
+                    movingZones: true,
+                    zoneSpeed: 5.0,
+                    objectiveText: 'Chuva de Galões! Separe rápido!'
+                },
+                {
+                    id: 13,
+                    title: 'Fase 13: Fúria Amarela',
+                    desc: 'Agora o gás tomou conta da tela! Cuidado com os vazamentos.',
+                    target: 25,
+                    time: 52,
+                    waterCount: 10,
+                    gasCount: 15,
+                    hazardCount: 10,
+                    speedMult: 3.4,
+                    movingZones: true,
+                    zoneSpeed: 5.2,
+                    objectiveText: '10 vazamentos! Precisão cirúrgica!'
+                },
+                {
+                    id: 14,
+                    title: 'Fase 14: Esteira Supersônica',
+                    desc: 'As zonas de entrega estão voando de um lado para o outro!',
+                    target: 26,
+                    time: 54,
+                    waterCount: 13,
+                    gasCount: 13,
+                    hazardCount: 10,
+                    speedMult: 3.55,
+                    movingZones: true,
+                    zoneSpeed: 5.8,
+                    objectiveText: 'Zonas supersônicas! Antecipe o movimento!'
+                },
+                {
+                    id: 15,
+                    title: 'Fase 15: Campo Minado',
+                    desc: 'Quase metade da tela é vazamento. Um erro custa caro!',
+                    target: 26,
+                    time: 54,
+                    waterCount: 13,
+                    gasCount: 13,
+                    hazardCount: 12,
+                    speedMult: 3.65,
+                    movingZones: true,
+                    zoneSpeed: 5.5,
+                    objectiveText: '12 vazamentos na tela! Cuidado extremo!'
+                },
+                {
+                    id: 16,
+                    title: 'Fase 16: Pressão Crítica',
+                    desc: '28 entregas com tudo quicando em velocidade absurda.',
+                    target: 28,
+                    time: 56,
+                    waterCount: 14,
+                    gasCount: 14,
+                    hazardCount: 12,
+                    speedMult: 3.8,
+                    movingZones: true,
+                    zoneSpeed: 6.0,
+                    objectiveText: 'Pressão crítica! Mantenha o combo!'
+                },
+                {
+                    id: 17,
+                    title: 'Fase 17: Caos Hidráulico',
+                    desc: 'Galões de 20L voando sem controle por toda a tela.',
+                    target: 30,
+                    time: 58,
+                    waterCount: 16,
+                    gasCount: 14,
+                    hazardCount: 12,
+                    speedMult: 3.95,
+                    movingZones: true,
+                    zoneSpeed: 6.2,
+                    objectiveText: '30 entregas! Haja braço!'
+                },
+                {
+                    id: 18,
+                    title: 'Fase 18: Furacão P13',
+                    desc: 'Um verdadeiro furacão de botijões de gás e alertas vermelhos.',
+                    target: 31,
+                    time: 58,
+                    waterCount: 15,
+                    gasCount: 16,
+                    hazardCount: 13,
+                    speedMult: 4.1,
+                    movingZones: true,
+                    zoneSpeed: 6.4,
+                    objectiveText: 'Furacão P13! Reflexo de ninja!'
+                },
+                {
+                    id: 19,
+                    title: 'Fase 19: Zona da Morte',
+                    desc: 'Velocidade insana e zonas piscando rápido de um lado ao outro.',
+                    target: 32,
+                    time: 60,
+                    waterCount: 16,
+                    gasCount: 16,
+                    hazardCount: 14,
+                    speedMult: 4.25,
+                    movingZones: true,
+                    zoneSpeed: 6.8,
+                    objectiveText: '14 vazamentos! Não erre nenhum!'
+                },
+                {
+                    id: 20,
+                    title: 'Fase 20: Mestre do Gás',
+                    desc: 'Marco histórico! 34 entregas para provar que você é lenda.',
+                    target: 34,
+                    time: 62,
+                    waterCount: 17,
+                    gasCount: 17,
+                    hazardCount: 14,
+                    speedMult: 4.4,
+                    movingZones: true,
+                    zoneSpeed: 7.0,
+                    objectiveText: 'Fase 20: Rumo à reta final!'
+                },
+                {
+                    id: 21,
+                    title: 'Fase 21: Hipervelocidade',
+                    desc: 'Entrando na dimensão do caos. Só os mais rápidos sobrevivem!',
+                    target: 35,
+                    time: 62,
+                    waterCount: 18,
+                    gasCount: 17,
+                    hazardCount: 15,
+                    speedMult: 4.6,
+                    movingZones: true,
+                    zoneSpeed: 7.3,
+                    objectiveText: 'Hipervelocidade ativada!'
+                },
+                {
+                    id: 22,
+                    title: 'Fase 22: Explosão Total',
+                    desc: '16 vazamentos soltos! O menor deslize derrete seu tempo.',
+                    target: 36,
+                    time: 64,
+                    waterCount: 18,
+                    gasCount: 18,
+                    hazardCount: 16,
+                    speedMult: 4.8,
+                    movingZones: true,
+                    zoneSpeed: 7.5,
+                    objectiveText: '16 vazamentos! Modo sobrevivência!'
+                },
+                {
+                    id: 23,
+                    title: 'Fase 23: Turbilhão Insano',
+                    desc: '38 entregas em uma tempestade interminável de galões e botijões.',
+                    target: 38,
+                    time: 66,
+                    waterCount: 19,
+                    gasCount: 19,
+                    hazardCount: 16,
+                    speedMult: 5.0,
+                    movingZones: true,
+                    zoneSpeed: 7.8,
+                    objectiveText: '38 entregas! Falta pouco!'
+                },
+                {
+                    id: 24,
+                    title: 'Fase 24: Quase Deus',
+                    desc: 'A penúltima prova! 40 entregas com física no limite absoluto.',
+                    target: 40,
+                    time: 68,
+                    waterCount: 20,
+                    gasCount: 20,
+                    hazardCount: 17,
+                    speedMult: 5.2,
+                    movingZones: true,
+                    zoneSpeed: 8.2,
+                    objectiveText: '40 entregas! A grande final está logo ali!'
+                },
+                {
+                    id: 25,
+                    title: 'Fase 25: Apocalipse GLP',
+                    desc: 'A FASE FINAL DEFINITIVA! 42 entregas, 18 vazamentos e velocidade máxima!',
+                    target: 42,
+                    time: 72,
+                    waterCount: 21,
+                    gasCount: 21,
+                    hazardCount: 18,
+                    speedMult: 5.5,
+                    movingZones: true,
+                    zoneSpeed: 8.6,
+                    objectiveText: 'FASE FINAL: Sobreviva ao Apocalipse GLP!'
+                }
+            ];
+
+            /* =========================================================
+               ELEMENTOS DO DOM & ESTADO DO JOGO
+            ========================================================= */
+            const gameLayer = document.getElementById('gameLayer');
+            const hudLevel = document.getElementById('hudLevel');
+            const hudGoal = document.getElementById('hudGoal');
+            const hudCombo = document.getElementById('hudCombo');
+            const hudScore = document.getElementById('hudScore');
+            const hudTimer = document.getElementById('hudTimer');
+            const hudObjective = document.getElementById('hudObjective');
+            const progressFill = document.getElementById('progressFill');
+            const btnPause = document.getElementById('btnPause');
+            const btnRestart = document.getElementById('btnRestart');
+            const btnMute = document.getElementById('btnMute');
+
+            const dropZonesContainer = document.getElementById('dropZonesContainer');
+            const zoneWater = document.getElementById('zoneWater');
+            const zoneGas = document.getElementById('zoneGas');
+
+            const modalOverlay = document.getElementById('modalOverlay');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalDesc = document.getElementById('modalDesc');
+            const modalBtn = document.getElementById('modalBtn');
+            const modalLegend = document.getElementById('modalLegend');
+            const modalBadge = document.getElementById('modalBadge');
+            const heroArt = document.getElementById('heroArt');
+
+            let currentLevelIdx = 0;
+            let delivered = 0;
+            let score = 0;
+            let combo = 0;
+            let lastDeliverTime = 0;
+            let timeLeft = 30;
+            let gameState = 'menu'; // 'menu', 'playing', 'paused'
+            let bodies = [];
+            let zoneOscillation = 0;
+
+            btnMute.addEventListener('click', () => {
+                audioEnabled = !audioEnabled;
+                btnMute.textContent = audioEnabled ? '🔊' : '🔇';
+            });
+
+            btnPause.addEventListener('click', () => {
+                if (gameState === 'playing') {
+                    showModal(
+                        '⏸️ Jogo Pausado',
+                        `Fase ${LEVELS[currentLevelIdx].id} em andamento. Deseja continuar ou reiniciar a fase?`,
+                        'CONTINUAR',
+                        () => {
+                            gameState = 'playing';
+                            modalOverlay.classList.add('hidden');
+                        },
+                        false
+                    );
+                } else if (gameState === 'paused' && modalTitle.textContent.includes('Pausado')) {
+                    gameState = 'playing';
+                    modalOverlay.classList.add('hidden');
+                }
+            });
+
+            btnRestart.addEventListener('click', () => {
+                initAudio();
+                startLevel(currentLevelIdx);
+            });
+
+            /* =========================================================
+               SVGs DOS ITENS (ÁGUA, GÁS, PERIGO)
+            ========================================================= */
+            function getItemSvg(type) {
+                if (type === 'water') {
+                    return `
+                    <svg viewBox="0 0 120 165" width="100%" height="100%">
+                        <defs>
+                            <linearGradient id="wGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#1d4ed8"/>
+                                <stop offset="35%" stop-color="#38bdf8"/>
+                                <stop offset="70%" stop-color="#0284c7"/>
+                                <stop offset="100%" stop-color="#1e3a8a"/>
+                            </linearGradient>
+                        </defs>
+                        <rect x="44" y="6" width="32" height="14" rx="4" fill="#60a5fa" stroke="#bae6fd" stroke-width="2"/>
+                        <rect x="38" y="20" width="44" height="8" rx="3" fill="#2563eb"/>
+                        <path d="M35 28 C20 38, 12 52, 12 70 L12 146 C12 156, 22 160, 60 160 C98 160, 108 156, 108 146 L108 70 C108 52, 100 38, 85 28 Z" fill="url(#wGrad)" stroke="#7dd3fc" stroke-width="2.5"/>
+                        <ellipse cx="60" cy="96" rx="28" ry="22" fill="rgba(15,23,42,0.3)" stroke="#bae6fd" stroke-width="1.5"/>
+                        <text x="60" y="95" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="900">20L</text>
+                        <text x="60" y="110" text-anchor="middle" fill="#bae6fd" font-size="9" font-weight="800">ÁGUA</text>
+                    </svg>`;
+                } else if (type === 'gas') {
+                    return `
+                    <svg viewBox="0 0 120 165" width="100%" height="100%">
+                        <defs>
+                            <linearGradient id="gGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#b45309"/>
+                                <stop offset="35%" stop-color="#fde047"/>
+                                <stop offset="70%" stop-color="#eab308"/>
+                                <stop offset="100%" stop-color="#854d0e"/>
+                            </linearGradient>
+                        </defs>
+                        <!-- Alça superior -->
+                        <path d="M34 34 L34 14 Q34 8 42 8 L78 8 Q86 8 86 14 L86 34" fill="none" stroke="#ca8a04" stroke-width="10"/>
+                        <rect x="52" y="20" width="16" height="14" rx="2" fill="#475569"/>
+                        <!-- Corpo do Botijão -->
+                        <path d="M26 36 C12 46, 10 68, 10 92 L10 138 C10 152, 22 158, 60 158 C98 158, 110 152, 110 138 L110 92 C110 68, 108 46, 94 36 Z" fill="url(#gGrad)" stroke="#fef08a" stroke-width="2.5"/>
+                        <path d="M12 92 Q60 100 108 92" fill="none" stroke="#713f12" stroke-width="2" opacity="0.5"/>
+                        <text x="60" y="114" text-anchor="middle" fill="#0f172a" font-size="19" font-weight="900">P13</text>
+                        <text x="60" y="130" text-anchor="middle" fill="#451a03" font-size="9" font-weight="900">GÁS GLP</text>
+                    </svg>`;
+                } else {
+                    // Hazard (Perigo / Vazamento)
+                    return `
+                    <svg viewBox="0 0 120 165" width="100%" height="100%">
+                        <defs>
+                            <linearGradient id="hGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#7f1d1d"/>
+                                <stop offset="35%" stop-color="#ef4444"/>
+                                <stop offset="70%" stop-color="#dc2626"/>
+                                <stop offset="100%" stop-color="#450a0a"/>
+                            </linearGradient>
+                        </defs>
+                        <path d="M34 34 L34 14 Q34 8 42 8 L78 8 Q86 8 86 14 L86 34" fill="none" stroke="#991b1b" stroke-width="10"/>
+                        <path d="M26 36 C12 46, 10 68, 10 92 L10 138 C10 152, 22 158, 60 158 C98 158, 110 152, 110 138 L110 92 C110 68, 108 46, 94 36 Z" fill="url(#hGrad)" stroke="#fca5a5" stroke-width="2.5"/>
+                        <text x="60" y="102" text-anchor="middle" fill="#ffffff" font-size="36" font-weight="900">⚠️</text>
+                        <text x="60" y="130" text-anchor="middle" fill="#fecaca" font-size="11" font-weight="900">VAZANDO!</text>
+                    </svg>`;
+                }
+            }
+
+            /* =========================================================
+               EFEITOS VISUAIS (Partículas, Texto Flutuante, Shake)
+            ========================================================= */
+            function spawnFloatingText(x, y, text, color) {
+                const el = document.createElement('div');
+                el.className = 'floating-text';
+                el.textContent = text;
+                el.style.left = x + 'px';
+                el.style.top = y + 'px';
+                el.style.color = color;
+                document.body.appendChild(el);
+                setTimeout(() => el.remove(), 850);
+            }
+
+            function spawnParticles(x, y, color, count = 12) {
+                for (let i = 0; i < count; i++) {
+                    const p = document.createElement('div');
+                    p.className = 'particle';
+                    p.style.left = x + 'px';
+                    p.style.top = y + 'px';
+                    p.style.backgroundColor = color;
+                    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+                    const dist = 35 + Math.random() * 55;
+                    p.style.setProperty('--tx', Math.cos(angle) * dist + 'px');
+                    p.style.setProperty('--ty', Math.sin(angle) * dist + 'px');
+                    document.body.appendChild(p);
+                    setTimeout(() => p.remove(), 550);
+                }
+            }
+
+            function triggerShake() {
+                document.body.classList.remove('screen-shake');
+                void document.body.offsetWidth;
+                document.body.classList.add('screen-shake');
+            }
+
+            /* =========================================================
+               GERENCIAMENTO DE FASES E SPAWN
+            ========================================================= */
+            function updateHud() {
+                const lvl = LEVELS[currentLevelIdx];
+                hudLevel.textContent = `${lvl.id}/${LEVELS.length}`;
+                hudGoal.textContent = `${delivered}/${lvl.target}`;
+                hudCombo.textContent = `x${Math.max(1, combo)}`;
+                hudScore.textContent = score;
+                hudTimer.textContent = `${Math.max(0, Math.ceil(timeLeft))}s`;
+                if (timeLeft <= 7) hudTimer.classList.add('red');
+                else hudTimer.classList.remove('red');
+
+                const pct = Math.min(100, (delivered / lvl.target) * 100);
+                progressFill.style.width = `${pct}%`;
+            }
+
+            function clearEntities() {
+                gameLayer.innerHTML = '';
+                bodies = [];
+            }
+
+            function spawnLevelEntities(lvl) {
+                clearEntities();
+                const itemsToSpawn = [];
+                for (let i = 0; i < lvl.waterCount; i++) itemsToSpawn.push('water');
+                for (let i = 0; i < lvl.gasCount; i++) itemsToSpawn.push('gas');
+                for (let i = 0; i < lvl.hazardCount; i++) itemsToSpawn.push('hazard');
+
+                // Embaralha a ordem
+                itemsToSpawn.sort(() => Math.random() - 0.5);
+
+                const vw = window.innerWidth;
+                const vh = window.innerHeight;
+                const isMobile = vw < 520;
+                const baseW = isMobile ? 74 : 88;
+                const baseH = isMobile ? 102 : 120;
+
+                itemsToSpawn.forEach((type, idx) => {
+                    const el = document.createElement('div');
+                    el.className = `item-entity type-${type}`;
+                    el.style.setProperty('--jw', baseW + 'px');
+                    el.style.setProperty('--jh', baseH + 'px');
+                    el.innerHTML = getItemSvg(type);
+                    gameLayer.appendChild(el);
+
+                    const startX = 20 + Math.random() * Math.max(40, vw - baseW - 40);
+                    const startY = 110 + Math.random() * Math.max(40, vh - baseH - 220);
+
+                    const body = {
+                        id: idx,
+                        type,
+                        el,
+                        w: baseW,
+                        h: baseH,
+                        r: Math.min(baseW, baseH) * 0.43,
+                        x: startX,
+                        y: startY,
+                        vx: (Math.random() - 0.5) * 180 * lvl.speedMult,
+                        vy: (Math.random() - 0.5) * 140 * lvl.speedMult,
+                        angle: (Math.random() - 0.5) * 20,
+                        vAngle: (Math.random() - 0.5) * 40,
+                        mass: type === 'gas' ? 1.3 : 1.0,
+                        pointerId: null,
+                        grabOffsetX: 0,
+                        grabOffsetY: 0,
+                        lastPx: 0,
+                        lastPy: 0,
+                        lastTime: 0,
+                        removed: false
+                    };
+
+                    attachPointerEvents(body);
+                    bodies.push(body);
+                });
+            }
+
+            function startLevel(idx) {
+                currentLevelIdx = idx;
+                const lvl = LEVELS[currentLevelIdx];
+                delivered = 0;
+                combo = 0;
+                timeLeft = lvl.time;
+                zoneOscillation = 0;
+                dropZonesContainer.style.transform = `translateX(-50%)`;
+                hudObjective.textContent = lvl.objectiveText;
+                spawnLevelEntities(lvl);
+                updateHud();
+                gameState = 'playing';
+                modalOverlay.classList.add('hidden');
+            }
+
+            function showModal(title, desc, btnText, onConfirm, showLegend = false) {
+                gameState = 'paused';
+                const card = modalOverlay.querySelector('.modal-card');
+                if (card) {
+                    if (showLegend) card.classList.remove('solid-panel');
+                    else card.classList.add('solid-panel');
+                }
+                modalTitle.textContent = title;
+                modalDesc.textContent = desc;
+                modalBtn.textContent = btnText;
+                modalLegend.style.display = showLegend ? 'flex' : 'none';
+                if (modalBadge) modalBadge.style.display = showLegend ? 'inline-block' : 'none';
+                if (heroArt) heroArt.style.display = showLegend ? 'block' : 'none';
+                
+                // Injetar faixa diagonal e banner do YouTube se for o menu de pausa
+                if (title.includes('Pausado') || title.includes('Express')) {
+                    let extraDiv = card.querySelector('.home-extra-links');
+                    if (!extraDiv) {
+                        extraDiv = document.createElement('div');
+                        extraDiv.className = 'home-extra-links';
+                        extraDiv.innerHTML = `
+                            <a href="https://www.youtube.com/@nildoxzbr" target="_blank" rel="noopener noreferrer" style="position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; margin-top:12px; padding:11px 14px; border-radius:14px; text-decoration:none; background:linear-gradient(90deg, #ff2a5f, #ff7b00); box-shadow:0 6px 20px rgba(255,42,95,0.45); transition:transform 0.18s ease, filter 0.18s ease;">
+                                <span style="font-size:0.82rem; font-weight:900; letter-spacing:0.06em; color:#ffffff;">NOSSO CANAL NO YOUTUBE</span>
+                                <span style="font-size:0.7rem; font-weight:700; color:#ffe8a3;">CRIE SEUS JOGOS GRÁTIS</span>
+                            </a>
+                        `;
+                        card.appendChild(extraDiv);
+                    }
+                } else {
+                    const extraDiv = card.querySelector('.home-extra-links');
+                    if (extraDiv) extraDiv.remove();
+                }
+
+                modalOverlay.classList.remove('hidden');
+                modalBtn.onclick = () => {
+                    initAudio();
+                    onConfirm();
+                };
+            }
+
+            /* =========================================================
+               VERIFICAÇÃO DE ENTREGA NAS ZONAS
+            ========================================================= */
+            function checkDelivery(b) {
+                if (b.removed || gameState !== 'playing') return;
+
+                const cx = b.x + b.w * 0.5;
+                const cy = b.y + b.h * 0.5;
+
+                const wRect = zoneWater.getBoundingClientRect();
+                const gRect = zoneGas.getBoundingClientRect();
+
+                const inWater = (cx >= wRect.left && cx <= wRect.right && cy >= wRect.top && cy <= wRect.bottom);
+                const inGas = (cx >= gRect.left && cx <= gRect.right && cy >= gRect.top && cy <= gRect.bottom);
+
+                if (!inWater && !inGas) return;
+
+                const isCorrect = (inWater && b.type === 'water') || (inGas && b.type === 'gas');
+
+                if (isCorrect) {
+                    b.removed = true;
+                    b.el.style.display = 'none';
+
+                    const now = performance.now();
+                    if (now - lastDeliverTime < 3500) combo++;
+                    else combo = 1;
+                    lastDeliverTime = now;
+
+                    const pts = 100 * combo;
+                    score += pts;
+                    delivered++;
+                    playSfx('score', combo);
+
+                    const color = b.type === 'water' ? '#38bdf8' : '#facc15';
+                    spawnParticles(cx, cy, color, 16);
+                    spawnFloatingText(cx, cy - 20, combo > 1 ? `+${pts} COMBO x${combo}!` : `+${pts}`, color);
+
+                    const lvl = LEVELS[currentLevelIdx];
+                    updateHud();
+
+                    if (delivered >= lvl.target) {
+                        playSfx('levelup');
+                        if (currentLevelIdx + 1 < LEVELS.length) {
+                            const nextLvl = LEVELS[currentLevelIdx + 1];
+                            showModal(
+                                `🎉 ${lvl.title} Concluída!`,
+                                `Próxima: ${nextLvl.title}\n${nextLvl.desc}`,
+                                `INICIAR FASE ${nextLvl.id}`,
+                                () => startLevel(currentLevelIdx + 1),
+                                false
+                            );
+                        } else {
+                            showModal(
+                                '🏆 VOCÊ ZEROU O JOGO!',
+                                `Lendário! Você completou todas as 25 fases frenéticas com ${score} pontos!`,
+                                'JOGAR NOVAMENTE',
+                                () => { score = 0; startLevel(0); },
+                                false
+                            );
+                        }
+                    }
+                } else {
+                    // ERROU (colocou no lado errado ou entregou o vazamento!)
+                    playSfx('error');
+                    triggerShake();
+                    combo = 0;
+                    timeLeft = Math.max(1, timeLeft - 3);
+                    spawnParticles(cx, cy, '#ef4444', 14);
+                    spawnFloatingText(cx, cy - 20, b.type === 'hazard' ? 'VAZAMENTO! -3s' : 'LADO ERRADO! -3s', '#f87171');
+                    // Arremessa o item de volta para cima
+                    b.y = Math.min(wRect.top, gRect.top) - b.h - 10;
+                    b.vy = -480;
+                    b.vx = (Math.random() - 0.5) * 320;
+                    updateHud();
+                }
+            }
+
+            /* =========================================================
+               EVENTOS DE ARRASTE (POINTER)
+            ========================================================= */
+            function attachPointerEvents(b) {
+                b.el.addEventListener('pointerdown', (e) => {
+                    if (gameState !== 'playing' || b.pointerId !== null || b.removed) return;
+                    initAudio();
+                    e.preventDefault();
+                    try { b.el.setPointerCapture(e.pointerId); } catch (_) {}
+                    b.pointerId = e.pointerId;
+                    b.grabOffsetX = e.clientX - b.x;
+                    b.grabOffsetY = e.clientY - b.y;
+                    b.lastPx = e.clientX;
+                    b.lastPy = e.clientY;
+                    b.lastTime = performance.now();
+                    b.vx = 0; b.vy = 0; b.vAngle = 0;
+
+                    if (b.type === 'water') zoneWater.classList.add('active-drag');
+                    if (b.type === 'gas') zoneGas.classList.add('active-drag');
+                });
+
+                b.el.addEventListener('pointermove', (e) => {
+                    if (b.pointerId !== e.pointerId) return;
+                    const now = performance.now();
+                    const dt = Math.max(8, now - b.lastTime);
+                    b.vx = ((e.clientX - b.lastPx) / dt) * 1000 * 0.85;
+                    b.vy = ((e.clientY - b.lastPy) / dt) * 1000 * 0.85;
+                    b.x = Math.max(0, Math.min(window.innerWidth - b.w, e.clientX - b.grabOffsetX));
+                    b.y = Math.max(70, Math.min(window.innerHeight - b.h, e.clientY - b.grabOffsetY));
+                    b.angle = Math.max(-28, Math.min(28, b.vx * 0.035));
+                    b.lastPx = e.clientX; b.lastPy = e.clientY; b.lastTime = now;
+                });
+
+                const release = (e) => {
+                    if (b.pointerId !== e.pointerId) return;
+                    try { b.el.releasePointerCapture(e.pointerId); } catch (_) {}
+                    b.pointerId = null;
+                    b.vx = Math.max(-850, Math.min(850, b.vx));
+                    b.vy = Math.max(-850, Math.min(850, b.vy));
+                    zoneWater.classList.remove('active-drag');
+                    zoneGas.classList.remove('active-drag');
+                    checkDelivery(b);
+                };
+
+                b.el.addEventListener('pointerup', release);
+                b.el.addEventListener('pointercancel', release);
+            }
+
+            /* =========================================================
+               LOOP DE FÍSICA, COLISÕES E CRONÔMETRO
+            ========================================================= */
+            let lastFrame = performance.now();
+            function tick(now) {
+                const dt = Math.min(0.033, (now - lastFrame) / 1000);
+                lastFrame = now;
+
+                drawMenuProcedural(now);
+
+                if (gameState === 'playing') {
+                    const lvl = LEVELS[currentLevelIdx];
+
+                    // Atualiza cronômetro
+                    timeLeft -= dt;
+                    if (timeLeft <= 0) {
+                        timeLeft = 0;
+                        updateHud();
+                        showModal(
+                            '⏱️ Tempo Esgotado!',
+                            `Você entregou ${delivered} de ${lvl.target} na ${lvl.title}. Tente ser mais rápido!`,
+                            'TENTAR NOVAMENTE',
+                            () => startLevel(currentLevelIdx),
+                            false
+                        );
+                    } else {
+                        updateHud();
+                    }
+                    // Zonas em movimento nas fases 5 a 10
+                    if (lvl.movingZones) {
+                        const zSpeed = lvl.zoneSpeed || (currentLevelIdx >= 5 ? 2.4 : 1.7);
+                        zoneOscillation += dt * zSpeed;
+                        const shift = Math.sin(zoneOscillation) * Math.min(58, window.innerWidth * 0.11);
+                        dropZonesContainer.style.transform = `translateX(calc(-50% + ${shift}px))`;
+                    }
+
+                    const wScreen = window.innerWidth;
+                    const hScreen = window.innerHeight;
+                    const topWall = 96;
+                    const bottomWall = hScreen - 104;
+
+                    for (const b of bodies) {
+                        if (b.removed) continue;
+                        if (b.pointerId === null) {
+                            b.x += b.vx * dt;
+                            b.y += b.vy * dt;
+                            b.angle += b.vAngle * dt;
+
+                            // Fricção leve para manter frenético
+                            const damping = Math.pow(0.88, dt);
+                            b.vx *= damping;
+                            b.vy *= damping;
+                            b.vAngle *= Math.pow(0.4, dt);
+
+                            // Rebate nas paredes
+                            if (b.x < 4) { b.x = 4; b.vx = Math.abs(b.vx) * 0.9; playSfx('bounce'); }
+                            else if (b.x + b.w > wScreen - 4) { b.x = wScreen - 4 - b.w; b.vx = -Math.abs(b.vx) * 0.9; playSfx('bounce'); }
+
+                            if (b.y < topWall) { b.y = topWall; b.vy = Math.abs(b.vy) * 0.9; playSfx('bounce'); }
+                            else if (b.y + b.h > bottomWall) {
+                                // Permite entrar na zona se estiver sendo arremessado rápido para baixo
+                                if (b.vy > 180) {
+                                    checkDelivery(b);
+                                } else {
+                                    b.y = bottomWall - b.h;
+                                    b.vy = -Math.abs(b.vy) * 0.9;
+                                }
+                            }
+                        }
+                    }
+
+                    // Colisão entre galões/botijões
+                    for (let i = 0; i < bodies.length; i++) {
+                        for (let j = i + 1; j < bodies.length; j++) {
+                            const a = bodies[i], b = bodies[j];
+                            if (a.removed || b.removed) continue;
+                            const ax = a.x + a.w * 0.5, ay = a.y + a.h * 0.5;
+                            const bx = b.x + b.w * 0.5, by = b.y + b.h * 0.5;
+                            let dx = bx - ax, dy = by - ay;
+                            let dist = Math.hypot(dx, dy);
+                            const minDist = a.r + b.r;
+
+                            if (dist < minDist && dist > 0.01) {
+                                const nx = dx / dist, ny = dy / dist;
+                                const overlap = minDist - dist;
+                                const aFree = a.pointerId === null, bFree = b.pointerId === null;
+
+                                if (aFree && bFree) {
+                                    a.x -= nx * overlap * 0.5; a.y -= ny * overlap * 0.5;
+                                    b.x += nx * overlap * 0.5; b.y += ny * overlap * 0.5;
+                                } else if (aFree) {
+                                    a.x -= nx * overlap; a.y -= ny * overlap;
+                                } else if (bFree) {
+                                    b.x += nx * overlap; b.y += ny * overlap;
+                                }
+
+                                const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+                                const velAlongNormal = rvx * nx + rvy * ny;
+                                if (velAlongNormal < 0) {
+                                    const impulse = -1.7 * velAlongNormal / ((aFree ? 1/a.mass : 0) + (bFree ? 1/b.mass : 0));
+                                    if (aFree) { a.vx -= (impulse * nx) / a.mass; a.vy -= (impulse * ny) / a.mass; }
+                                    if (bFree) { b.vx += (impulse * nx) / b.mass; b.vy += (impulse * ny) / b.mass; }
+                                }
+                            }
+                        }
+                    }
+
+                    // Aplica posições no DOM
+                    for (const b of bodies) {
+                        if (!b.removed) {
+                            b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0) rotate(${b.angle.toFixed(1)}deg)`;
+                        }
+                    }
+                }
+
+                requestAnimationFrame(tick);
+            }
+
+            // Inicia mostrando o menu
+            showModal(
+                'Express Gás & Água',
+                'Um jogo frenético de 25 fases! Arraste ou arremesse cada item para a sua zona correta antes que o tempo acabe.',
+                'COMEÇAR FASE 1',
+                () => startLevel(0),
+                true,
+                true
+            );
+            requestAnimationFrame(tick);
+        })();
+    </script>
+</body>
+</html>
+```
