@@ -1321,7 +1321,7 @@
                 if (heroArt) heroArt.style.display = showLegend ? 'block' : 'none';
                 
                 // Injetar faixa diagonal e banner do YouTube se for o menu de pausa
-                if (title.includes('Pausado') || title.includes('Express')) {
+                if (title.includes('Pausado')) {
                     let extraDiv = card.querySelector('.home-extra-links');
                     if (!extraDiv) {
                         extraDiv = document.createElement('div');
